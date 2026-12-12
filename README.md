@@ -29,6 +29,6 @@ chmod +x scripts/install.sh
 4. Start the game or else
 
 ## Keybinds
-F7 = Always toggled Antidote
-F8 = Always toggled Reveal
-F9 = Unlock All Scenes
+- F7 = Always toggled Antidote
+- F8 = Always toggled Reveal
+- F9 = Unlock All Scenes
