@@ -7,7 +7,7 @@ if [ "$#" -ne 1 ]; then
 fi
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-managed="$1/StarShipCitizenRemasteredUE5RemakeInRust_Data/Managed"
+managed="$1/SexWithFemmeSoule-Full-Windows_Data/Managed"
 dll="$managed/Assembly-CSharp.dll"
 backup="$managed/Assembly-CSharp.dll.original"
 patched="$dll.patched"

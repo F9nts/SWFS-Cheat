@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$Managed = Join-Path $GameDir "StarShipCitizenRemasteredUE5RemakeInRust_Data\Managed"
+$Managed = Join-Path $GameDir "SexWithFemmeSoule-Full-Windows_Data\Managed"
 $Dll = Join-Path $Managed "Assembly-CSharp.dll"
 $Backup = Join-Path $Managed "Assembly-CSharp.dll.original"
 $Patched = "$Dll.patched"
