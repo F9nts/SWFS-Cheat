@@ -1,0 +1,3 @@
+- F7 = Always active antidote
+- F8 = Always active reveal
+- F9 = Unlock all scenes
