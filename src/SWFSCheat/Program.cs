@@ -37,7 +37,6 @@ class SWFSCheat
         var cup = module.Types.FirstOrDefault(t => t.Name == "CupButton")
                   ?? throw new Exception("CupButton not found");
 
-        // Avoid double patching
         if (dgm.Fields.Any(f => f.Name == CheatFieldName))
             throw new Exception("Already patched: " + CheatFieldName);
 
@@ -74,48 +73,38 @@ class SWFSCheat
                             ?? throw new Exception("UseReveal not found");
         var refreshPowerUpUI = dgm.Methods.FirstOrDefault(m => m.Name == "RefreshPowerUpUI" && m.Parameters.Count == 0)
                             ?? throw new Exception("RefreshPowerUpUI not found");
-        // Add static bool DrinkingGameManager.CheatReveal
         var cheatField = new FieldDefinition(CheatFieldName, FieldAttributes.Public | FieldAttributes.Static, module.TypeSystem.Boolean);
         dgm.Fields.Add(cheatField);
 
-        // Add static bool DrinkingGameManager.CheatAntidote
         var cheatAntidoteField = new FieldDefinition(CheatAntidoteFieldName, FieldAttributes.Public | FieldAttributes.Static, module.TypeSystem.Boolean);
         dgm.Fields.Add(cheatAntidoteField);
 
-        // Create instance void CheatRevealApply()
         var applyMethod = new MethodDefinition(ApplyMethodName, MethodAttributes.Public | MethodAttributes.HideBySig, module.TypeSystem.Void);
         dgm.Methods.Add(applyMethod);
         EmitCheatRevealApply(applyMethod, module, dgm, cup, cupsField, cupIndexField,
             revealHighlightColorField, sweetHighlightColorField, sweetCupIndexField,
             isDrunkGetter, showPoisonHint, showSweetHint, clearHint, isPoison);
 
-        // Create instance void CheatRevealClear()
         var clearMethod = new MethodDefinition(ClearMethodName, MethodAttributes.Public | MethodAttributes.HideBySig, module.TypeSystem.Void);
         dgm.Methods.Add(clearMethod);
         EmitCheatRevealClear(clearMethod, module, dgm, cup, cupsField, clearHint);
 
-        // Patch get_CanClickReveal: if (CheatReveal) return true; ...
         PrependCheatCheckToReturnTrue(canClickReveal, cheatField);
 
-        // Patch UseReveal: if (CheatReveal) { CheatRevealApply(); return; } ...
         PrependCheatRevealShortcut(useReveal, cheatField, applyMethod);
 
-        // Patch RefreshPowerUpUI revealButton shown expression: CheatReveal || (revealUnlocked && HasGained("reveal"))
         PatchPowerUpButtonShown(refreshPowerUpUI, "revealButton", cheatField);
 
-        // Patch antidote availability, use, and button display.
         PrependCheatCheckToReturnTrue(canUseAntidote, cheatAntidoteField);
         PrependCheatAntidoteShortcut(useAntidote, cheatAntidoteField, antidoteArmedField, refreshPowerUpUI);
         PatchPowerUpButtonShown(refreshPowerUpUI, "antidoteButton", cheatAntidoteField);
 
-        // Add void Update() toggles: F7 antidote, F8 reveal; F9 unlock-all is in BackgroundMusic.
         if (dgm.Methods.Any(m => m.Name == "Update" && m.Parameters.Count == 0))
             throw new Exception("DrinkingGameManager.Update already exists; manual merge required");
         var update = new MethodDefinition("Update", MethodAttributes.Public | MethodAttributes.HideBySig, module.TypeSystem.Void);
         dgm.Methods.Add(update);
         EmitUpdate(update, module, cheatField, cheatAntidoteField, antidoteArmedField, applyMethod, clearMethod, refreshPowerUpUI);
 
-        // F9: unlock every shipped scene immediately, from any scene.
         var gameProgress = module.Types.FirstOrDefault(t => t.Name == "GameProgress")
                            ?? throw new Exception("GameProgress not found");
         var gameCatalog = module.Types.FirstOrDefault(t => t.Name == "GameCatalog")
@@ -132,7 +121,6 @@ class SWFSCheat
                            ?? throw new Exception("BackgroundMusic.Update not found");
         PrependF9UnlockAllScenes(backgroundMusicUpdate, module, unlockAllScenes, galleryWindow);
 
-        // Write output
         var dir = Path.GetDirectoryName(output);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         asm.Write(output);
@@ -267,7 +255,6 @@ class SWFSCheat
         var body = method.Body;
         var instructions = body.Instructions;
 
-        // Find 'call ShowPowerUp' whose receiver came from the requested button field.
         int callIndex = -1;
         for (int i = 0; i < instructions.Count; i++)
         {
@@ -306,7 +293,6 @@ class SWFSCheat
         var origFirstShown = instructions[recvIndex + 1];
         if (origFirstShown == null) throw new Exception("shown expression empty");
 
-        // Find original branch inside shown expression that skips the false branch.
         Instruction? shownReady = null;
         for (int j = recvIndex + 1; j < callIndex; j++)
         {
@@ -348,16 +334,14 @@ class SWFSCheat
         var getF7Key = new MethodReference("get_f7Key", keyControlType, keyboardType) { HasThis = true };
         var getF8Key = new MethodReference("get_f8Key", keyControlType, keyboardType) { HasThis = true };
 
-        // Labels
         var checkF8 = il.Create(OpCodes.Nop);
-        var checkApply = il.Create(OpCodes.Nop);   // after reveal-toggle block
-        var cleared = il.Create(OpCodes.Nop);      // reveal off branch
-        var refresh = il.Create(OpCodes.Nop);      // after reveal on/off branch
+        var checkApply = il.Create(OpCodes.Nop);
+        var cleared = il.Create(OpCodes.Nop);
+        var refresh = il.Create(OpCodes.Nop);
         var ret = il.Create(OpCodes.Ret);
 
         var seq = new List<Instruction>();
 
-        // ---- F7: toggle always-armed antidote ----
         var f7NoKeyboard = il.Create(OpCodes.Brfalse, checkF8);
         var f7NoPress = il.Create(OpCodes.Brfalse, checkF8);
 
@@ -383,7 +367,6 @@ class SWFSCheat
         seq.Add(f7ArmThis); seq.Add(f7SetValue); seq.Add(f7ArmStore);
         seq.Add(f7RefreshThis); seq.Add(f7RefreshCall);
 
-        // ---- F8: toggle always reveal ----
         seq.Add(checkF8);
         var f8Current = il.Create(OpCodes.Call, getCurrent);
         var f8NoKeyboard = il.Create(OpCodes.Brfalse, checkApply);
@@ -415,7 +398,6 @@ class SWFSCheat
         seq.Add(cleared); seq.Add(revealClearedThis); seq.Add(revealClearedCall);
         seq.Add(refresh); seq.Add(revealRefreshThis); seq.Add(revealRefreshCall);
 
-        // ---- Every frame while cheats are on ----
         seq.Add(checkApply);
 
         var antidoteCheck = il.Create(OpCodes.Ldsfld, cheatAntidoteField);
@@ -458,7 +440,6 @@ class SWFSCheat
         var sceneType = scenesListType.GenericArguments[0];
         var listType = scenesField.FieldType;
 
-        // Reuse Unity/Mono's own List<T> enumeration references from GameProgress.PickReward.
         var pickReward = gameProgress.Methods.FirstOrDefault(m => m.Name == "PickReward" && m.Parameters.Count == 0)
                          ?? throw new Exception("GameProgress.PickReward not found");
         var pickRewardCalls = pickReward.Body.Instructions.Select(i => i.Operand).OfType<MethodReference>().ToList();
@@ -537,38 +518,35 @@ class SWFSCheat
         body.InitLocals = true;
         var il = body.GetILProcessor();
 
-        var iVar = new VariableDefinition(module.TypeSystem.Int32);   // i
-        var cupVar = new VariableDefinition(module.ImportReference(cup)); // cup
+        var iVar = new VariableDefinition(module.TypeSystem.Int32);
+        var cupVar = new VariableDefinition(module.ImportReference(cup));
         body.Variables.Add(iVar);
         body.Variables.Add(cupVar);
 
-        var check = il.Create(OpCodes.Nop);   // loop check
-        var next = il.Create(OpCodes.Nop);    // loop increment
-        var end = il.Create(OpCodes.Nop);     // loop end
+        var check = il.Create(OpCodes.Nop);
+        var next = il.Create(OpCodes.Nop);
+        var end = il.Create(OpCodes.Nop);
         var ret = il.Create(OpCodes.Ret);
 
         var sweetCheck = il.Create(OpCodes.Nop);
         var drunkBlock = il.Create(OpCodes.Nop);
-        var drunkClearDone = il.Create(OpCodes.Nop); // not needed
+        var drunkClearDone = il.Create(OpCodes.Nop);
 
-        // i = 0
         var ldc0 = il.Create(OpCodes.Ldc_I4_0);
         var sti0 = il.Create(OpCodes.Stloc, iVar);
         var brCheck = il.Create(OpCodes.Br, check);
 
         var seq = new List<Instruction> { ldc0, sti0, brCheck };
 
-        // check:
         seq.Add(check);
         var ldThisArr1 = il.Create(OpCodes.Ldarg_0);
         var ldCups1 = il.Create(OpCodes.Ldfld, cupsField);
         var ldLen = il.Create(OpCodes.Ldlen);
         var convI4 = il.Create(OpCodes.Conv_I4);
         var ldI1 = il.Create(OpCodes.Ldloc, iVar);
-        var bleEnd = il.Create(OpCodes.Ble, end);   // len <= i => end
+        var bleEnd = il.Create(OpCodes.Ble, end);
         seq.Add(ldThisArr1); seq.Add(ldCups1); seq.Add(ldLen); seq.Add(convI4); seq.Add(ldI1); seq.Add(bleEnd);
 
-        // cup = cups[i]
         var ldThisArr2 = il.Create(OpCodes.Ldarg_0);
         var ldCups2 = il.Create(OpCodes.Ldfld, cupsField);
         var ldI2 = il.Create(OpCodes.Ldloc, iVar);
@@ -576,29 +554,24 @@ class SWFSCheat
         var stCup = il.Create(OpCodes.Stloc, cupVar);
         seq.Add(ldThisArr2); seq.Add(ldCups2); seq.Add(ldI2); seq.Add(ldelem); seq.Add(stCup);
 
-        // if (cup == null) goto next;   (reference null check)
         var ldCupNullCheck = il.Create(OpCodes.Ldloc, cupVar);
         var brNull = il.Create(OpCodes.Brfalse, next);
         seq.Add(ldCupNullCheck); seq.Add(brNull);
 
-        // if (cup.IsDrunk) { cup.ClearHint(); goto next; }
         var ldCupDrunk = il.Create(OpCodes.Ldloc, cupVar);
         var callIsDrunk = il.Create(OpCodes.Callvirt, isDrunkGetter);
         var brNotDrunk = il.Create(OpCodes.Brfalse, drunkBlock);
-        // drunk path:
         var ldCupClear = il.Create(OpCodes.Ldloc, cupVar);
         var callClearDrunk = il.Create(OpCodes.Callvirt, clearHint);
         var brNextFromDrunk = il.Create(OpCodes.Br, next);
         seq.Add(ldCupDrunk); seq.Add(callIsDrunk); seq.Add(brNotDrunk); seq.Add(ldCupClear); seq.Add(callClearDrunk); seq.Add(brNextFromDrunk);
 
-        // drunkBlock: not drunk path; check poison
         seq.Add(drunkBlock);
         var ldThisIsPoison = il.Create(OpCodes.Ldarg_0);
         var ldCupIdxPoison = il.Create(OpCodes.Ldloc, cupVar);
         var ldCupIndexPoison = il.Create(OpCodes.Ldfld, cupIndexField);
         var callIsPoison = il.Create(OpCodes.Call, isPoison);
         var brNotPoison = il.Create(OpCodes.Brfalse, sweetCheck);
-        // poison:
         var ldCupPoison = il.Create(OpCodes.Ldloc, cupVar);
         var ldThisColor = il.Create(OpCodes.Ldarg_0);
         var ldRevealColor = il.Create(OpCodes.Ldfld, revealHighlightColorField);
@@ -607,14 +580,12 @@ class SWFSCheat
         seq.Add(ldThisIsPoison); seq.Add(ldCupIdxPoison); seq.Add(ldCupIndexPoison); seq.Add(callIsPoison); seq.Add(brNotPoison);
         seq.Add(ldCupPoison); seq.Add(ldThisColor); seq.Add(ldRevealColor); seq.Add(callShowPoison); seq.Add(brNextFromPoison);
 
-        // sweetCheck:
         seq.Add(sweetCheck);
         var ldCupIdxSweet = il.Create(OpCodes.Ldloc, cupVar);
         var ldCupIndexSweet = il.Create(OpCodes.Ldfld, cupIndexField);
         var ldThisSweetIdx = il.Create(OpCodes.Ldarg_0);
         var ldSweetCupIndex = il.Create(OpCodes.Ldfld, sweetCupIndexField);
         var bneSweet = il.Create(OpCodes.Bne_Un, next);
-        // sweet:
         var ldCupSweet = il.Create(OpCodes.Ldloc, cupVar);
         var ldThisSweetColor = il.Create(OpCodes.Ldarg_0);
         var ldSweetColor = il.Create(OpCodes.Ldfld, sweetHighlightColorField);
@@ -622,7 +593,6 @@ class SWFSCheat
         seq.Add(ldCupIdxSweet); seq.Add(ldCupIndexSweet); seq.Add(ldThisSweetIdx); seq.Add(ldSweetCupIndex); seq.Add(bneSweet);
         seq.Add(ldCupSweet); seq.Add(ldThisSweetColor); seq.Add(ldSweetColor); seq.Add(callShowSweet);
 
-        // next:
         seq.Add(next);
         var ldI3 = il.Create(OpCodes.Ldloc, iVar);
         var ldc1 = il.Create(OpCodes.Ldc_I4_1);
@@ -631,13 +601,11 @@ class SWFSCheat
         var brCheck2 = il.Create(OpCodes.Br, check);
         seq.Add(ldI3); seq.Add(ldc1); seq.Add(add); seq.Add(sti1); seq.Add(brCheck2);
 
-        // end:
         seq.Add(end);
         seq.Add(ret);
 
         foreach (var ins in seq) il.Append(ins);
 
-        // Safety: if cups array is null, return immediately.
         var firstIns = body.Instructions.First();
         var lastRet = body.Instructions.Last(i => i.OpCode == OpCodes.Ret);
         var ldThisNullCheck = il.Create(OpCodes.Ldarg_0);
@@ -680,7 +648,6 @@ class SWFSCheat
         };
         foreach (var ins in seq) il.Append(ins);
 
-        // Safety: if cups array is null, return immediately.
         var firstIns = body.Instructions.First();
         var lastRet = body.Instructions.Last(i => i.OpCode == OpCodes.Ret);
         var ldThisNullCheck = il.Create(OpCodes.Ldarg_0);
