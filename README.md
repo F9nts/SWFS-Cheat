@@ -1,7 +1,8 @@
 # SWFSCheat or smth like that
 
 ## DISCLAIMER
-This was only tested on the official paid build, I did not test on the free build. Sowwy!!
+- This was only tested on the official paid build, I did not test on the free build. Sowwy!!
+- I also only tested this on linux :( My windows EFI got obliterated... Oops
 
 ## Install NOWWWW
 
