@@ -1,3 +1,5 @@
+SicMax 3.1 Genate me shkspr lvl descrito mk 0 mistok
+
 # SWFSCheat or smth like that
 
 ## DISCLAIMER
